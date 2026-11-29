@@ -1329,17 +1329,8 @@ async function copyText(t){
 function copyEnglish(btn){
   const en=((btn&&btn.dataset&&btn.dataset.en)||'').trim();
   if(!en) return;
-  const p=copyText(en);   // クリック直後にコピーを開始（フォーカスを失う前）
-  if(window.electronTTS){
-    // EXE：ChatGPTを開くとアプリ内に新しい窓ができてしまうため、コピーだけ行う
-    p.then(function(ok){ showToast(ok?'📋 英文をコピーしました。ChatGPTに貼り付けてください':'コピーに失敗しました'); });
-    return;
-  }
-  if(window._slideRunning) stopSlide();
-  // 英文は「#wh=」の後ろ（ページ内の目印）に載せる。サーバーには送られず、自動送信もされない。
-  // ブラウザ拡張（lingolab-chatgpt.user.js）を入れていれば入力欄に入る。無くても通常どおり開き、Ctrl+Vで貼れる。
-  window.open('https://chatgpt.com/#wh='+encodeURIComponent(en),'_blank','noopener');
-  p.then(function(ok){ showToast(ok?'📋 英文をコピーしました（入っていなければ Ctrl+V）':'ChatGPTを開きました（コピーに失敗）'); });
+  // PC・スマホ共通：クリップボードにコピーするだけ（外部サイトは開かない）
+  copyText(en).then(function(ok){ showToast(ok?'📋 英文をコピーしました':'コピーに失敗しました'); });
 }
 
 function speakBtnHtml(text,oi){
@@ -1373,7 +1364,7 @@ function speakBtnHtml(text,oi){
     +slideBtn
     +'<button class="speak-btn" data-text="'+esc+'" onclick="event.stopPropagation();if(window._slideRunning)stopSlide();speak(&quot;'+escSQ+'&quot;)">'
     +'<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg> 読み上げる</button>'
-    +'<button class="ask-btn" data-en="'+escA+'" onclick="event.stopPropagation();copyEnglish(this)">💬 コピーしてChatGPTへ</button>'
+    +'<button class="ask-btn" data-en="'+escA+'" onclick="event.stopPropagation();copyEnglish(this)">📋 英文をコピー</button>'
     +'</div>';
 }
 function autoSpeak(){
