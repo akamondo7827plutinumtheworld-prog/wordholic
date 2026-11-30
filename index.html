@@ -884,6 +884,56 @@ function saveProgress(){
   if(window.fbSaveWords) window.fbSaveWords(_dataKey, words);
 }
 
+// ── 画面に戻った時に、他の端末の新しい進捗を取り込む ──────────────
+// 開きっぱなしの端末が古い状態のまま保存して、他の端末の進捗を上書きしてしまうのを防ぐ
+let _cloudSyncBusy=false, _cloudSyncLast=0;
+function syncFromCloudIfNewer(){
+  if(_cloudSyncBusy||!_dataKey||_dataKey==='demo') return;
+  if(!window.fbReady||!window.fbLoadProgress) return;
+  if(window._slideRunning) return; // 再生中は中断しない
+  const ae=document.activeElement;
+  if(ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')) return; // 入力中は触らない
+  const nowMs=Date.now();
+  if(nowMs-_cloudSyncLast<5000) return;
+  _cloudSyncLast=nowMs;
+  _cloudSyncBusy=true;
+  const key=_dataKey;
+  const myId=localStorage.getItem('wh_device_id');
+  window.fbLoadProgress(key).then(function(fbData){
+    if(!fbData||!fbData.updatedAt) return;
+    if(_dataKey!==key||window._slideRunning) return;
+    const fbAt=fbTimeToMillis(fbData.updatedAt);
+    const baseKey='wh_cloudAt_'+key;
+    const base=Number(localStorage.getItem(baseKey)||0);
+    let localAt=0;
+    try{ localAt=(JSON.parse(localStorage.getItem('wh_prog_'+key)||'{}').updatedAt)||0; }catch(e){}
+    try{ localStorage.setItem(baseKey,String(fbAt)); }catch(e){}
+    if(fbData.deviceId&&fbData.deviceId===myId) return;   // 自分が最後に書いたもの
+    if(base? fbAt<=base : fbAt<localAt) return;           // 前回確認した時から変わっていない／ローカルのほうが新しい
+    fbData.updatedAt=fbAt;
+    idxByFilter=fbData.idxByFilter||{};
+    idxFlash=fbData.idxFlash||0;
+    idxType=fbData.idxType||0;
+    idxSlide=fbData.idxSlide||0;
+    knownFlash=new Set(fbData.knownFlash||[]);
+    knownType=new Set(fbData.knownType||[]);
+    knownSlide=new Set(fbData.knownSlide||[]);
+    pronBM=new Set(fbData.pronBM||[]);
+    memBM=new Set(fbData.memBM||[]);
+    imptBM=new Set(fbData.imptBM||[]);
+    loadShiori(fbData);
+    studyCount=fbData.studyCount||{};
+    studyDates=fbData.studyDates||{};
+    if(fbData.slideSettings) applySlideSettingsToDOM(fbData.slideSettings);
+    try{ localStorage.setItem('wh_prog_'+key, JSON.stringify(fbData)); }catch(e){}
+    updateStats();
+    setMode(mode);
+    showToast('📱 他のデバイスの進捗を同期しました');
+  }).catch(function(){}).then(function(){ _cloudSyncBusy=false; });
+}
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible') syncFromCloudIfNewer(); });
+window.addEventListener('focus',syncFromCloudIfNewer);
+
 function restoreProgress(key){
   try{
     const raw=localStorage.getItem('wh_prog_'+key);
@@ -967,10 +1017,12 @@ function tryAutoRestore(){
         if(!fbData||!fbData.updatedAt)return;
         if(_dataKey!==lastKey)return; // 途中で別の問題集を開いていたら適用しない
         fbData.updatedAt=fbTimeToMillis(fbData.updatedAt);
+        try{ localStorage.setItem('wh_cloudAt_'+lastKey,String(fbData.updatedAt)); }catch(e){}
         // ローカルより新しい場合のみ適用（複数デバイス同期。古いFirebaseデータで上書きしない）
         const localRaw=localStorage.getItem('wh_prog_'+lastKey);
         const localAt=localRaw?(JSON.parse(localRaw).updatedAt||0):0;
         if(fbData.updatedAt<localAt)return;
+        idxByFilter=fbData.idxByFilter||{}; // 表示位置はidxByFilter優先のため、これも取り込む（無いと他端末で進めた位置が反映されない）
         idxFlash=fbData.idxFlash||0;
         idxType=fbData.idxType||0;
         idxSlide=fbData.idxSlide||0;
