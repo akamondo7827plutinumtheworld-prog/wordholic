@@ -1364,10 +1364,48 @@ function speak(text){
 }
 let _iosKeepAliveTimer=null;
 
+// 「読み上げる」ボタン用：スライドモードで「日本語→英語」なら、日本語→英語の順に読む
+function speakByMode(text){
+  const speakMode=document.getElementById('speak-mode-sel')?.value||'en';
+  const w=(typeof words!=='undefined')?words.find(function(x){return x.en===text;}):null;
+  if(mode!=='slide'||speakMode!=='ja_en'||!w||!w.jp){ speak(text); return; }
+  const jpRaw=String(w.jp).replace(/\n/g,' ');
+  const jpText=jpRaw.replace(/^\s*[\d０-９]+[\s.．\-。、）)]+\s*/,'').trim()||jpRaw;
+  const rateJa=Math.max(0.5,parseFloat(document.getElementById('rate-ja-sl')?.value||1));
+  const vol=parseFloat(document.getElementById('vol-sl')?.value||1);
+  const token=(window._jeToken=(window._jeToken||0)+1);
+  function thenEn(){ if(window._jeToken!==token) return; setTimeout(function(){ if(window._jeToken===token) speak(text); },150); }
+
+  if(window.electronTTS){
+    window.electronTTS.stop();
+    window._slideOnAudioEnd=function(){ window._slideOnAudioEnd=null; thenEn(); };
+    window.electronTTS.speak(jpText, rateJa, vol, jaVoiceId());
+    return;
+  }
+  // ブラウザ環境
+  const all=window.speechSynthesis.getVoices();
+  const voice=jaManualVoice()
+    ||all.find(function(v){return /Nanami|七海/.test(v.name);})
+    ||all.find(function(v){return v.lang.startsWith('ja')&&!/Online/.test(v.name);})
+    ||all.find(function(v){return v.lang.startsWith('ja');})||null;
+  window.speechSynthesis.cancel();
+  setTimeout(function(){
+    if(window._jeToken!==token) return;
+    const utt=new SpeechSynthesisUtterance(jpText);
+    utt.lang='ja-JP'; if(voice) utt.voice=voice; utt.rate=rateJa; utt.volume=vol;
+    let done=false;
+    function fin(){ if(done) return; done=true; thenEn(); }
+    utt.onend=fin;
+    utt.onerror=function(e){ if(e&&(e.error==='canceled'||e.error==='interrupted')){ done=true; return; } fin(); };
+    setTimeout(fin, Math.max((jpText.length*500)/rateJa, 5000));
+    window.speechSynthesis.speak(utt);
+  },80);
+}
+
 function speakCurrent(){
   const filt=getFiltered();
   if(!filt.length)return;
-  speak(filt[Math.min(idx,filt.length-1)].en);
+  speakByMode(filt[Math.min(idx,filt.length-1)].en);
 }
 
 // ── 英文をクリップボードにコピー ─────────────────────────
@@ -1414,7 +1452,7 @@ function speakBtnHtml(text,oi){
   return '<div style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap">'
     +'<button class="bm-btn '+imptCls+'" style="padding:9px 18px" onclick="event.stopPropagation();toggleBM(\'impt\','+oi+')">⭐ '+imptLbl+'</button>'
     +slideBtn
-    +'<button class="speak-btn" data-text="'+esc+'" onclick="event.stopPropagation();if(window._slideRunning)stopSlide();speak(&quot;'+escSQ+'&quot;)">'
+    +'<button class="speak-btn" data-text="'+esc+'" onclick="event.stopPropagation();if(window._slideRunning)stopSlide();speakByMode(&quot;'+escSQ+'&quot;)">'
     +'<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg> 読み上げる</button>'
     +'<button class="ask-btn" data-en="'+escA+'" onclick="event.stopPropagation();copyEnglish(this)">📋 英文をコピー</button>'
     +'</div>';
