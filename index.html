@@ -181,10 +181,14 @@ input[type=file]{display:none}
 .typing-ans{font-size:14px;margin-top:12px;min-height:20px;font-weight:600}
 
 /* Slide */
-.slide-card{background:var(--card);border:1.5px solid var(--border);border-radius:14px;padding:28px;text-align:center;height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:14px;box-shadow:0 4px 20px var(--shadow);position:relative;overflow-y:auto}
+.slide-card{background:var(--card);border:1.5px solid var(--border);border-radius:14px;padding:28px;text-align:center;min-height:300px;max-height:70vh;display:flex;flex-direction:column;align-items:center;justify-content:center;margin-bottom:14px;box-shadow:0 4px 20px var(--shadow);position:relative;overflow-y:auto}
 .slide-jp{font-family:'BIZ UDGothic',sans-serif;font-size:26px;font-weight:700;color:var(--muted);margin-bottom:12px}
 .slide-en{font-size:30px;font-weight:600;color:var(--ink);font-family:'BIZ UDGothic',sans-serif}
 .slide-speak{margin-top:18px}
+/* 長文対応：英文エリアだけを縦スクロール（ボタンは常に見える位置に固定） */
+.slide-text{width:100%;min-height:0;flex:0 1 auto;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;word-break:break-word;overflow-wrap:anywhere;text-align:center}
+.slide-text.scrollable{position:relative;z-index:6}
+.slide-scroll-hint{display:none;flex:0 0 auto;font-size:11px;color:var(--muted);margin-top:6px}
 .slide-controls{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
 
 /* List */
@@ -228,6 +232,11 @@ input[type=file]{display:none}
   .slide-jp{font-size:20px}
   .slide-en{font-size:22px}
   .slide-ctrl-arrow{display:none!important}
+  .slide-card{padding:16px 12px;min-height:260px;max-height:68vh}
+  .slide-speak{width:100%;margin-top:10px}
+  .slide-speak .sp-row{gap:6px!important}
+  .slide-speak .sp-row>button{flex:1 1 calc(33.333% - 6px);min-width:0;justify-content:center;padding:9px 2px!important;font-size:12px!important;gap:3px;white-space:nowrap}
+  .slide-speak .sp-row .speak-btn svg{width:14px;height:14px}
   .search-input{font-size:13px}
   #search-input{font-size:13px}
 }
@@ -1515,7 +1524,7 @@ function speakBtnHtml(text,oi){
   const enKey4BM=words[oi]?.en||'';
   const imptCls=imptBM.has(enKey4BM)?'on-impt':'off';
   const imptLbl=imptBM.has(enKey4BM)?'重点中':'重点練習';
-  return '<div style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap">'
+  return '<div class="sp-row" style="display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap">'
     +'<button class="bm-btn '+imptCls+'" style="padding:9px 18px" onclick="event.stopPropagation();toggleBM(\'impt\','+oi+')">⭐ '+imptLbl+'</button>'
     +slideBtn
     +'<button class="speak-btn" data-text="'+esc+'" onclick="event.stopPropagation();if(window._slideRunning)stopSlide();speakByMode(&quot;'+escSQ+'&quot;)">'
@@ -2552,10 +2561,12 @@ function renderSlide(){
     ${bmRowHtml(oi)}
     <div class="slide-card" style="position:relative;overflow:hidden" title="左クリック→発音練習登録 / 右クリック→記憶登録">
       ${bmDotsHtml(oi)}
+      <div class="slide-text">
       <div class="slide-jp">${w.jp.replace(/\n/g,'<br>')}</div>
       <div class="slide-en">${w.en.replace(/\n/g,"<br>")}</div>
       ${w.ph?`<div style="font-size:28px;color:var(--muted);font-family:'BIZ UDGothic',sans-serif;margin-top:4px;letter-spacing:1px">${w.ph}</div>`:''}
-
+      </div>
+      <div class="slide-scroll-hint">↕ スクロールで続きを表示</div>
       <div class="slide-speak" style="position:relative;z-index:10" onclick="event.stopPropagation()">${speakBtnHtml(w.en,oi)}</div>
       <div id="overlap-counter" style="display:none;margin-top:10px;font-size:18px;font-weight:700;color:#e74c3c;letter-spacing:2px;text-align:center"></div>
       <!-- 左右クリックゾーン -->
@@ -2585,7 +2596,29 @@ function renderSlide(){
       <button style="padding:8px 12px;border-radius:8px;border:1.5px solid var(--accent);background:var(--card);color:var(--accent);font-size:14px;cursor:pointer" onclick="deleteCard(${oi})" title="このカードを削除">🗑️</button>
     </div>
   `;
+  slideCheckOverflow();
 }
+
+// 英文が長くて枠に収まらない時だけ、スクロール可能にしてヒントを表示
+function slideCheckOverflow(){
+  const t=document.querySelector('#slide-card-wrap .slide-text');
+  if(!t) return;
+  const hint=document.querySelector('#slide-card-wrap .slide-scroll-hint');
+  const check=function(){
+    if(hint) hint.style.display='none';
+    const over=t.scrollHeight>t.clientHeight+2;
+    t.classList.toggle('scrollable',over);
+    if(hint){
+      hint.style.display=over?'block':'none';
+      hint.style.visibility=(t.scrollTop+t.clientHeight>=t.scrollHeight-4)?'hidden':'visible';
+    }
+  };
+  t.onscroll=function(){ if(hint) hint.style.visibility=(t.scrollTop+t.clientHeight>=t.scrollHeight-4)?'hidden':'visible'; };
+  check();
+  requestAnimationFrame(check);
+  if(document.fonts&&document.fonts.ready) document.fonts.ready.then(check);
+}
+window.addEventListener('resize',function(){ if(mode==='slide') slideCheckOverflow(); });
 
 // ── スライド範囲ヘルパー ─────────────────────────────────
 function getSlideRange(){
